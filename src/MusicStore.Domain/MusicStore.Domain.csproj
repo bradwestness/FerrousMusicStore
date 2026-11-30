@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Domain models for the Ferrous Music Store case study.</Description>
+  </PropertyGroup>
+</Project>

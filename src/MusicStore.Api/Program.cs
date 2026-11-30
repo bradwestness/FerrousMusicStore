@@ -1,0 +1,55 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MusicStore.Api.Data;
+using MusicStore.Api.Services;
+using MusicStore.Domain;
+
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+var keepAliveConnection = new SqliteConnection("Data Source=:memory:");
+keepAliveConnection.Open();
+
+builder.Services.AddSingleton(keepAliveConnection);
+builder.Services.AddDbContext<MusicStoreDbContext>(opt => opt.UseSqlite(keepAliveConnection));
+builder.Services.AddSingleton<InventoryCache>();
+builder.Services.AddScoped<StoreService>();
+builder.Services.AddOpenApi();
+
+WebApplication app = builder.Build();
+
+using (IServiceScope scope = app.Services.CreateScope())
+{
+    MusicStoreDbContext db = scope.ServiceProvider.GetRequiredService<MusicStoreDbContext>();
+    await db.Database.EnsureCreatedAsync();
+    await MusicStoreDbContext.SeedAsync(db);
+}
+
+app.MapOpenApi();
+
+app.MapGet("/api/albums/{id:int}", async (int id, StoreService svc, CancellationToken ct) =>
+{
+    Album? album = await svc.FindAlbumAsync(id, ct);
+    return album is not null ? Results.Ok(album) : Results.NotFound();
+});
+
+app.MapPost("/api/orders", async (CheckoutRequest req, StoreService svc, CancellationToken ct) =>
+{
+    try
+    {
+        Order order = await svc.CheckoutAsync(req, ct);
+        return Results.Ok(order);
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+app.Run();
+
+/// <summary>Marker partial class for integration testing.</summary>
+public partial class Program;
