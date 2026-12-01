@@ -13,14 +13,16 @@ namespace MusicStore.Api.Services;
 public sealed record CatalogSummary(int AlbumCount, int TotalStock, int OrderCount);
 
 /// <summary>
-/// Exception-free store service combining <see cref="Result{T, TError}"/>, <see cref="Mutex{T}"/>,
-/// <see cref="ScopeGuard"/> rollback, and structured <see cref="TaskScope"/> fan-out.
+/// Exception-free, instrumented store service combining <see cref="Result{T, TError}"/>,
+/// linear <c>[Typestate]</c> checkout, <see cref="ScopeGuard"/> rollback, <see cref="Mutex{T}"/>,
+/// and structured <see cref="TaskScope"/> fan-out.
 /// </summary>
-public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
+public sealed partial class StoreService(MusicStoreDbContext db, InventoryCache cache)
 {
     private static readonly Mutex<int> NextOrderId = new(1000);
 
     /// <summary>Finds an album by its strongly-typed ID without returning <see langword="null"/>.</summary>
+    [Instrument("MusicStore.FindAlbum")]
     public Task<Option<Album>> FindAlbumAsync(AlbumId id, CancellationToken ct = default)
     {
         return db.Albums.FirstOrOptionAsync(a => a.Id == id, ct);
@@ -62,7 +64,8 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
         return new CatalogSummary(albumCount, totalStock, orderCount);
     }
 
-    /// <summary>Places an order, returning a typed <see cref="StoreError"/> on any business failure.</summary>
+    /// <summary>Places an order via linear typestate checkout with <see cref="ScopeGuard"/> rollback.</summary>
+    [Instrument("MusicStore.Checkout")]
     public async Task<Result<Order, StoreError>> CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)
     {
         if (!NonZero<int>.TryCreate(request.Quantity).TryGetValue(out NonZero<int> qty) || qty.Value < 0)

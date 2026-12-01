@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Ferrous" Version="3.1.1" />
+    <PackageVersion Include="Ferrous.AspNetCore" Version="3.1.1" />
     <PackageVersion Include="Ferrous.EntityFrameworkCore" Version="3.1.1" />
     <PackageVersion Include="Ferrous.Http" Version="3.1.1" />
     <PackageVersion Include="Ferrous.Testing" Version="3.1.1" />
