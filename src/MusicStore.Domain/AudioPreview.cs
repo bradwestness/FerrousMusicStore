@@ -1,4 +1,6 @@
 using Ferrous;
+using Ferrous.Guard;
+using Ferrous.Results;
 
 namespace MusicStore.Domain;
 
@@ -48,5 +50,36 @@ public sealed class AudioPreviewPipeline
             int mixed = (source.Samples[i] + destination.Samples[i]) / 2;
             destination.Samples[i] = checked((byte)mixed);
         }
+    }
+
+    /// <summary>
+    /// Processes raw PCM preview samples in 64-byte DSP chunks inside a pooled RAII
+    /// <see cref="RentedBuffer{T}"/>, timing execution monotonically with <see cref="Instant"/>.
+    /// </summary>
+    public static int ProcessFramesAndMeasure(
+        ReadOnlySpan<byte> samples,
+        TimeProvider timeProvider,
+        out TimeSpan elapsed)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        Instant start = Instant.Now(timeProvider);
+
+        using RentedBuffer<byte> scratch = RentedBuffer.Rent<byte>(samples.Length);
+        samples.CopyTo(scratch.Span);
+
+        int peak = 0;
+        foreach (Span<byte> frame in scratch.Span.Chunks(64))
+        {
+            for (int i = 0; i < frame.Length; i++)
+            {
+                if (frame[i] > peak)
+                {
+                    peak = frame[i];
+                }
+            }
+        }
+
+        elapsed = start.Elapsed();
+        return peak;
     }
 }

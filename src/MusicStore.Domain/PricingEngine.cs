@@ -47,4 +47,20 @@ public static class PricingEngine
     {
         return Math.Round(unitPrice * quantity.Value * (1m - discountRate), 2);
     }
+
+    /// <summary>
+    /// Computes the average unit price in cents over a guaranteed non-empty span
+    /// (<see cref="NonEmptyReadOnlySpan{T}"/>), making division by zero impossible at the API boundary.
+    /// </summary>
+    [NoAlloc]
+    public static int ComputeAverageCents(NonEmptyReadOnlySpan<int> itemCents)
+    {
+        long total = itemCents.Head;
+        foreach (int price in itemCents.Tail)
+        {
+            total += price;
+        }
+
+        return checked((int)(total / itemCents.Length.Value));
+    }
 }
