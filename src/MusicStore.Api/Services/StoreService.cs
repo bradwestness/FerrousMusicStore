@@ -1,3 +1,4 @@
+using Ferrous;
 using Ferrous.Concurrency;
 using Ferrous.EntityFrameworkCore;
 using Ferrous.Guard;
@@ -86,11 +87,6 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
                 Result.Err<Order, StoreError>);
         }
 
-        if (album.Stock < qty.Value)
-        {
-            return Result.Err<Order, StoreError>(StoreError.OutOfStock(album.Title.Value, album.Stock, qty.Value));
-        }
-
         decimal discount = request.PromoCode is { Value: "JAZZ10" } ? StoreConfiguration.JazzDiscountRate : 0m;
         if (request.PromoCode is { Value.Length: > 0 } && discount == 0m)
         {
@@ -98,13 +94,30 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
                 StoreError.InvalidPromoCode(request.PromoCode.Value.Value));
         }
 
-        Order order = CommitInventory(album, qty, email, discount);
+        int nextId;
+        using (var idGuard = NextOrderId.Lock())
+        {
+            nextId = ++idGuard.Value;
+        }
+
+        var draft = new DraftCart(album.Id, qty, email, album.Price);
+        ReservedOrder reserved = draft.ApplyPromo(discount).ReserveInventory(new OrderId(nextId));
+
+        if (album.Stock < qty.Value)
+        {
+            _ = reserved.ReleaseInventory("Insufficient stock");
+            return Result.Err<Order, StoreError>(StoreError.OutOfStock(album.Title.Value, album.Stock, qty.Value));
+        }
+
+        PaidOrder paid = CommitInventoryAndCapture(album, qty, reserved, nextId);
+        Order order = paid.ToOrderEntity();
+
         db.Orders.Add(order);
         await db.SaveChangesAsync(ct);
         return Result.Ok<Order, StoreError>(order);
     }
 
-    private Order CommitInventory(Album album, NonZero<int> qty, CustomerEmail email, decimal discount)
+    private PaidOrder CommitInventoryAndCapture(Album album, NonZero<int> qty, [Consuming] ReservedOrder reserved, int nextId)
     {
         int previousStock = album.Stock;
         using var rollback = ScopeGuard.Defer(
@@ -118,23 +131,8 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
         album.Stock -= qty.Value;
         cache.SetStock(album.Id, album.Stock);
 
-        int id;
-        using (var idGuard = NextOrderId.Lock())
-        {
-            id = ++idGuard.Value;
-        }
-
-        var order = new Order
-        {
-            Id = new OrderId(id),
-            AlbumId = album.Id,
-            Quantity = qty,
-            CustomerEmail = email,
-            TotalAmount = Math.Round(album.Price * qty.Value * (1m - discount), 2),
-            Status = OrderStatus.Paid,
-        };
-
+        PaidOrder paid = reserved.CapturePayment($"RCPT-{nextId}");
         rollback.Dismiss();
-        return order;
+        return paid;
     }
 }
