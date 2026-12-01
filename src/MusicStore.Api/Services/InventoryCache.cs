@@ -1,15 +1,17 @@
+using MusicStore.Domain;
+
 namespace MusicStore.Api.Services;
 
 /// <summary>
-/// Vanilla C# thread-safe inventory cache using a raw <c>lock (_gate)</c>.
-/// Replaced by data-owning <c>Mutex&lt;T&gt;</c> in Lesson 5.
+/// Vanilla C# inventory cache using a separate <c>Lock</c> object beside the dictionary.
+/// Replaced by data-owning <c>Mutex&lt;T&gt;</c> / <c>RwLock&lt;T&gt;</c> in Chapter 8.
 /// </summary>
 public sealed class InventoryCache
 {
-    private readonly object _gate = new();
-    private readonly Dictionary<int, int> _stock = new();
+    private readonly Lock _gate = new();
+    private readonly Dictionary<AlbumId, int> _stock = [];
 
-    public void SetStock(int albumId, int count)
+    public void SetStock(AlbumId albumId, int count)
     {
         lock (_gate)
         {
@@ -17,7 +19,7 @@ public sealed class InventoryCache
         }
     }
 
-    public int? GetStock(int albumId)
+    public int? GetStock(AlbumId albumId)
     {
         lock (_gate)
         {
@@ -25,7 +27,7 @@ public sealed class InventoryCache
         }
     }
 
-    public bool TryReserve(int albumId, int quantity)
+    public bool TryReserve(AlbumId albumId, int quantity)
     {
         lock (_gate)
         {

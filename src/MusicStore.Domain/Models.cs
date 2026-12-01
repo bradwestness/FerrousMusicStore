@@ -1,3 +1,5 @@
+using Ferrous.Results;
+
 namespace MusicStore.Domain;
 
 /// <summary>Classic mutable order status enum — replaced by linear [Typestate] in Chapter 10.</summary>
@@ -9,32 +11,32 @@ public enum OrderStatus
     Cancelled,
 }
 
-/// <summary>An album in the music store catalog.</summary>
+/// <summary>An album in the music store catalog with strongly-typed IDs and refined title.</summary>
 public sealed class Album
 {
-    public int Id { get; set; }
+    public AlbumId Id { get; set; }
 
-    public int ArtistId { get; set; }
+    public ArtistId ArtistId { get; set; }
 
-    public int GenreId { get; set; }
+    public GenreId GenreId { get; set; }
 
-    public string Title { get; set; } = string.Empty;
+    public NonEmptyString Title { get; set; }
 
     public decimal Price { get; set; }
 
     public int Stock { get; set; }
 }
 
-/// <summary>A customer order.</summary>
+/// <summary>A customer order with strongly-typed IDs, non-zero quantity, and validated email.</summary>
 public sealed class Order
 {
-    public int Id { get; set; }
+    public OrderId Id { get; set; }
 
-    public int AlbumId { get; set; }
+    public AlbumId AlbumId { get; set; }
 
-    public int Quantity { get; set; }
+    public NonZero<int> Quantity { get; set; }
 
-    public string CustomerEmail { get; set; } = string.Empty;
+    public CustomerEmail CustomerEmail { get; set; }
 
     public decimal TotalAmount { get; set; }
 
@@ -42,4 +44,4 @@ public sealed class Order
 }
 
 /// <summary>Request payload to place an order.</summary>
-public sealed record CheckoutRequest(int AlbumId, int Quantity, string CustomerEmail, string? PromoCode = null);
+public sealed record CheckoutRequest(AlbumId AlbumId, int Quantity, string CustomerEmail, PromoCode? PromoCode = null);

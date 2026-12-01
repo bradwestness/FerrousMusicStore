@@ -6,9 +6,9 @@ namespace MusicStore.Domain;
 /// Owned audio preview chunk handed off to a streaming sink via <c>[Consuming]</c>.
 /// Once published, the caller cannot mutate or re-publish the chunk (<c>FE0200</c>/<c>FE0201</c>).
 /// </summary>
-public sealed class AudioPreviewChunk(int albumId, byte[] samples)
+public sealed class AudioPreviewChunk(AlbumId albumId, byte[] samples)
 {
-    public int AlbumId { get; } = albumId;
+    public AlbumId AlbumId { get; } = albumId;
 
     public byte[] Samples { get; } = samples;
 

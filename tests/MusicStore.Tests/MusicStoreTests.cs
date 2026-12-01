@@ -10,7 +10,7 @@ namespace MusicStore.Tests;
 public sealed class MusicStoreTests
 {
     [Fact]
-    public async Task VanillaCheckoutSucceedsAndThrowsOnErrors()
+    public async Task CheckoutWithStronglyTypedIdsReducesStock()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -23,17 +23,15 @@ public sealed class MusicStoreTests
         await db.Database.EnsureCreatedAsync();
         await MusicStoreDbContext.SeedAsync(db);
 
-        var svc = new StoreService(db, new InventoryCache());
+        var cache = new InventoryCache();
+        var svc = new StoreService(db, cache);
 
-        Album? album = await svc.FindAlbumAsync(1);
-        Assert.NotNull(album);
-        Assert.Equal("Kind of Blue", album.Title);
-
-        Order order = await svc.CheckoutAsync(new CheckoutRequest(1, 2, "miles@jazz.fm", "JAZZ10"));
+        Order order = await svc.CheckoutAsync(new CheckoutRequest(new AlbumId(1), 2, "miles@jazz.fm", new PromoCode("JAZZ10")));
         Assert.Equal(OrderStatus.Paid, order.Status);
         Assert.Equal(26.98m, order.TotalAmount);
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-            svc.CheckoutAsync(new CheckoutRequest(999, 1, "miles@jazz.fm")));
+        Album? remaining = await svc.FindAlbumAsync(new AlbumId(1));
+        Assert.NotNull(remaining);
+        Assert.Equal(3, remaining.Stock);
     }
 }

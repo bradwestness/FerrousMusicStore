@@ -13,7 +13,6 @@ builder.Services.AddSingleton(keepAliveConnection);
 builder.Services.AddDbContext<MusicStoreDbContext>(opt => opt.UseSqlite(keepAliveConnection));
 builder.Services.AddSingleton<InventoryCache>();
 builder.Services.AddScoped<StoreService>();
-builder.Services.AddOpenApi();
 
 WebApplication app = builder.Build();
 
@@ -24,9 +23,7 @@ using (IServiceScope scope = app.Services.CreateScope())
     await MusicStoreDbContext.SeedAsync(db);
 }
 
-app.MapOpenApi();
-
-app.MapGet("/api/albums/{id:int}", async (int id, StoreService svc, CancellationToken ct) =>
+app.MapGet("/api/albums/{id}", async (AlbumId id, StoreService svc, CancellationToken ct) =>
 {
     Album? album = await svc.FindAlbumAsync(id, ct);
     return album is not null ? Results.Ok(album) : Results.NotFound();
@@ -43,9 +40,13 @@ app.MapPost("/api/orders", async (CheckoutRequest req, StoreService svc, Cancell
     {
         return Results.NotFound(new { error = ex.Message });
     }
-    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+    catch (ArgumentException ex)
     {
         return Results.BadRequest(new { error = ex.Message });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.Conflict(new { error = ex.Message });
     }
 });
 

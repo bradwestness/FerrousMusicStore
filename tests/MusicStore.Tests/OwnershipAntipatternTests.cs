@@ -14,8 +14,8 @@ public sealed class OwnershipAntipatternTests
     [Fact]
     public void AudioPreviewMixAndPublishFollowsOwnershipRules()
     {
-        var backingTrack = new AudioPreviewChunk(1, [100, 200, 50]);
-        var vocalTrack = new AudioPreviewChunk(1, [20, 40, 10]);
+        var backingTrack = new AudioPreviewChunk(new AlbumId(1), [100, 200, 50]);
+        var vocalTrack = new AudioPreviewChunk(new AlbumId(1), [20, 40, 10]);
 
         AudioPreviewPipeline.MixInto(backingTrack, vocalTrack);
         Assert.Equal([60, 120, 30], vocalTrack.Samples);
