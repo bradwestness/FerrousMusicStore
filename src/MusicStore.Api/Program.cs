@@ -33,23 +33,17 @@ app.MapGet("/api/albums/{id}", async (AlbumId id, StoreService svc, Cancellation
 
 app.MapPost("/api/orders", async (CheckoutRequest req, StoreService svc, CancellationToken ct) =>
 {
-    try
-    {
-        Order order = await svc.CheckoutAsync(req, ct);
-        return Results.Ok(order);
-    }
-    catch (KeyNotFoundException ex)
-    {
-        return Results.NotFound(new { error = ex.Message });
-    }
-    catch (ArgumentException ex)
-    {
-        return Results.BadRequest(new { error = ex.Message });
-    }
-    catch (InvalidOperationException ex)
-    {
-        return Results.Conflict(new { error = ex.Message });
-    }
+    var result = await svc.CheckoutAsync(req, ct);
+    return result.Match(
+        onOk: order => Results.Ok(order),
+        onErr: err => Results.Problem(
+            title: err.FormatError(),
+            statusCode: err.Match(
+                onAlbumNotFound: _ => StatusCodes.Status404NotFound,
+                onOutOfStock: (_, _, _) => StatusCodes.Status409Conflict,
+                onInvalidPromoCode: _ => StatusCodes.Status422UnprocessableEntity,
+                onPaymentDeclined: _ => StatusCodes.Status402PaymentRequired,
+                onValidationFailed: _ => StatusCodes.Status400BadRequest)));
 });
 
 app.Run();

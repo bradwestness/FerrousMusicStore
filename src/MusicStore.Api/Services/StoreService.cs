@@ -1,51 +1,59 @@
 using Ferrous.EntityFrameworkCore;
 using Ferrous.Results;
-using Microsoft.EntityFrameworkCore;
 using MusicStore.Api.Data;
 using MusicStore.Domain;
 
 namespace MusicStore.Api.Services;
 
 /// <summary>
-/// Store service upgraded with <see cref="Option{T}"/> lookups (no <see langword="null"/> returns).
-/// Checkout transitions from exceptions to <see cref="Result{T, TError}"/> in Chapter 5.
+/// Exception-free store service returning <see cref="Option{T}"/> and <see cref="Result{T, TError}"/>
+/// instead of <see langword="null"/> or thrown domain exceptions.
 /// </summary>
 public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
 {
     private int _nextOrderId = 1000;
 
+    /// <summary>Finds an album by its strongly-typed ID without returning <see langword="null"/>.</summary>
     public Task<Option<Album>> FindAlbumAsync(AlbumId id, CancellationToken ct = default)
     {
         return db.Albums.FirstOrOptionAsync(a => a.Id == id, ct);
     }
 
-    public async Task<Order> CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)
+    /// <summary>Places an order, returning a typed <see cref="StoreError"/> on any business failure.</summary>
+    public async Task<Result<Order, StoreError>> CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)
     {
         if (!NonZero<int>.TryCreate(request.Quantity).TryGetValue(out NonZero<int> qty) || qty.Value < 0)
         {
-            throw new ArgumentException("Quantity must be positive.", nameof(request));
+            return Result.Err<Order, StoreError>(StoreError.ValidationFailed("Quantity must be positive."));
         }
 
         if (!CustomerEmail.TryCreate(request.CustomerEmail, out CustomerEmail email, out string emailErr))
         {
-            throw new ArgumentException(emailErr, nameof(request));
+            return Result.Err<Order, StoreError>(StoreError.ValidationFailed(emailErr));
         }
 
-        Album? album = await db.Albums.FirstOrDefaultAsync(a => a.Id == request.AlbumId, ct);
-        if (album is null)
+        Result<Album, StoreError> albumResult = await db.Albums.FirstOrErrAsync(
+            a => a.Id == request.AlbumId,
+            () => StoreError.AlbumNotFound(request.AlbumId),
+            ct);
+
+        if (!albumResult.TryGetOk(out Album? album))
         {
-            throw new KeyNotFoundException($"Album {request.AlbumId} was not found.");
+            return albumResult.Match(
+                _ => Result.Err<Order, StoreError>(StoreError.AlbumNotFound(request.AlbumId)),
+                Result.Err<Order, StoreError>);
         }
 
         if (album.Stock < qty.Value)
         {
-            throw new InvalidOperationException($"Album '{album.Title}' only has {album.Stock} left in stock.");
+            return Result.Err<Order, StoreError>(StoreError.OutOfStock(album.Title.Value, album.Stock, qty.Value));
         }
 
         decimal discount = request.PromoCode is { Value: "JAZZ10" } ? 0.10m : 0m;
         if (request.PromoCode is { Value.Length: > 0 } && discount == 0m)
         {
-            throw new ArgumentException($"Unknown promo code '{request.PromoCode.Value.Value}'.", nameof(request));
+            return Result.Err<Order, StoreError>(
+                StoreError.InvalidPromoCode(request.PromoCode.Value.Value));
         }
 
         album.Stock -= qty.Value;
@@ -64,6 +72,6 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
 
         db.Orders.Add(order);
         await db.SaveChangesAsync(ct);
-        return order;
+        return Result.Ok<Order, StoreError>(order);
     }
 }

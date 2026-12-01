@@ -26,7 +26,9 @@ public sealed class MusicStoreTests
         var cache = new InventoryCache();
         var svc = new StoreService(db, cache);
 
-        Order order = await svc.CheckoutAsync(new CheckoutRequest(new AlbumId(1), 2, "miles@jazz.fm", new PromoCode("JAZZ10")));
+        var orderResult = await svc.CheckoutAsync(new CheckoutRequest(new AlbumId(1), 2, "miles@jazz.fm", new PromoCode("JAZZ10")));
+        Assert.True(orderResult.IsOk);
+        Order order = orderResult.Match(ok => ok, err => throw new InvalidOperationException(err.FormatError()));
         Assert.Equal(OrderStatus.Paid, order.Status);
         Assert.Equal(26.98m, order.TotalAmount);
 
