@@ -6,7 +6,7 @@ using MusicStore.Domain;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-var keepAliveConnection = new SqliteConnection("Data Source=:memory:");
+await using var keepAliveConnection = new SqliteConnection("Data Source=:memory:");
 keepAliveConnection.Open();
 
 builder.Services.AddSingleton(keepAliveConnection);

@@ -2,4 +2,8 @@
   <PropertyGroup>
     <Description>Domain models for the Ferrous Music Store case study.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ferrous" />
+  </ItemGroup>
 </Project>
