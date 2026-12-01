@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Ferrous" />
     <PackageReference Include="Ferrous.EntityFrameworkCore" />
+    <PackageReference Include="Ferrous.Http" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
   </ItemGroup>
