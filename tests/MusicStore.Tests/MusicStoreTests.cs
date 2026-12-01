@@ -30,8 +30,8 @@ public sealed class MusicStoreTests
         Assert.Equal(OrderStatus.Paid, order.Status);
         Assert.Equal(26.98m, order.TotalAmount);
 
-        Album? remaining = await svc.FindAlbumAsync(new AlbumId(1));
-        Assert.NotNull(remaining);
-        Assert.Equal(3, remaining.Stock);
+        var remaining = await svc.FindAlbumAsync(new AlbumId(1));
+        Assert.True(remaining.IsSome);
+        Assert.Equal(3, remaining.Match(a => a.Stock, () => -1));
     }
 }

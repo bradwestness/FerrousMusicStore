@@ -1,3 +1,4 @@
+using Ferrous.EntityFrameworkCore;
 using Ferrous.Results;
 using Microsoft.EntityFrameworkCore;
 using MusicStore.Api.Data;
@@ -6,16 +7,16 @@ using MusicStore.Domain;
 namespace MusicStore.Api.Services;
 
 /// <summary>
-/// Store service upgraded with strongly-typed IDs, <see cref="CustomerEmail"/>, and <see cref="NonZero{T}"/>.
-/// Still returns nullable types and throws exceptions until Chapters 4–5.
+/// Store service upgraded with <see cref="Option{T}"/> lookups (no <see langword="null"/> returns).
+/// Checkout transitions from exceptions to <see cref="Result{T, TError}"/> in Chapter 5.
 /// </summary>
 public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
 {
     private int _nextOrderId = 1000;
 
-    public async Task<Album?> FindAlbumAsync(AlbumId id, CancellationToken ct = default)
+    public Task<Option<Album>> FindAlbumAsync(AlbumId id, CancellationToken ct = default)
     {
-        return await db.Albums.FirstOrDefaultAsync(a => a.Id == id, ct);
+        return db.Albums.FirstOrOptionAsync(a => a.Id == id, ct);
     }
 
     public async Task<Order> CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)

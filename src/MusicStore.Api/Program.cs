@@ -25,8 +25,10 @@ using (IServiceScope scope = app.Services.CreateScope())
 
 app.MapGet("/api/albums/{id}", async (AlbumId id, StoreService svc, CancellationToken ct) =>
 {
-    Album? album = await svc.FindAlbumAsync(id, ct);
-    return album is not null ? Results.Ok(album) : Results.NotFound();
+    var album = await svc.FindAlbumAsync(id, ct);
+    return album.Match(
+        onSome: found => Results.Ok(found),
+        onNone: () => Results.NotFound());
 });
 
 app.MapPost("/api/orders", async (CheckoutRequest req, StoreService svc, CancellationToken ct) =>
