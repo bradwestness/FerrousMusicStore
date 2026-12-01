@@ -1,23 +1,64 @@
+using Ferrous.Concurrency;
 using Ferrous.EntityFrameworkCore;
 using Ferrous.Guard;
 using Ferrous.Results;
+using Microsoft.EntityFrameworkCore;
 using MusicStore.Api.Data;
 using MusicStore.Domain;
 
 namespace MusicStore.Api.Services;
 
+/// <summary>Snapshot of store catalog and order metrics gathered via structured concurrency.</summary>
+public sealed record CatalogSummary(int AlbumCount, int TotalStock, int OrderCount);
+
 /// <summary>
-/// Exception-free store service returning <see cref="Option{T}"/> and <see cref="Result{T, TError}"/>
-/// instead of <see langword="null"/> or thrown domain exceptions.
+/// Exception-free store service combining <see cref="Result{T, TError}"/>, <see cref="Mutex{T}"/>,
+/// <see cref="ScopeGuard"/> rollback, and structured <see cref="TaskScope"/> fan-out.
 /// </summary>
 public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
 {
-    private int _nextOrderId = 1000;
+    private static readonly Mutex<int> NextOrderId = new(1000);
 
     /// <summary>Finds an album by its strongly-typed ID without returning <see langword="null"/>.</summary>
     public Task<Option<Album>> FindAlbumAsync(AlbumId id, CancellationToken ct = default)
     {
         return db.Albums.FirstOrOptionAsync(a => a.Id == id, ct);
+    }
+
+    /// <summary>
+    /// Computes a catalog summary using structured concurrency (<see cref="TaskScope"/>) so all
+    /// child tasks are guaranteed to complete or cancel before returning.
+    /// </summary>
+    public async Task<CatalogSummary> GetCatalogSummaryAsync(CancellationToken ct = default)
+    {
+        List<Album> albums = await db.Albums.AsNoTracking().ToListAsync(ct);
+        int orderCount = await db.Orders.CountAsync(ct);
+
+        int albumCount = 0;
+        int totalStock = 0;
+
+        await using (var scope = new TaskScope(ct))
+        {
+            _ = scope.Spawn(_ =>
+            {
+                albumCount = albums.Count;
+                return Task.CompletedTask;
+            });
+
+            _ = scope.Spawn(_ =>
+            {
+                int sum = 0;
+                foreach (Album album in albums)
+                {
+                    sum += album.Stock;
+                }
+
+                totalStock = sum;
+                return Task.CompletedTask;
+            });
+        }
+
+        return new CatalogSummary(albumCount, totalStock, orderCount);
     }
 
     /// <summary>Places an order, returning a typed <see cref="StoreError"/> on any business failure.</summary>
@@ -77,7 +118,12 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
         album.Stock -= qty.Value;
         cache.SetStock(album.Id, album.Stock);
 
-        int id = Interlocked.Increment(ref _nextOrderId);
+        int id;
+        using (var idGuard = NextOrderId.Lock())
+        {
+            id = ++idGuard.Value;
+        }
+
         var order = new Order
         {
             Id = new OrderId(id),

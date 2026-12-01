@@ -55,7 +55,7 @@ public sealed class ZeroAllocAndPropertyTests
                 cache.SetStock(id, initialStock);
 
                 bool reserved = cache.TryReserve(id, requested);
-                int remaining = cache.GetStock(id) ?? -1;
+                int remaining = cache.GetStock(id).UnwrapOr(-1);
 
                 Assert.Equal(requested <= initialStock, reserved);
                 Assert.True(remaining >= 0);

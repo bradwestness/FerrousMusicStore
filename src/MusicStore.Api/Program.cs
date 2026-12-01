@@ -31,6 +31,9 @@ app.MapGet("/api/albums/{id}", async (AlbumId id, StoreService svc, Cancellation
         onNone: () => Results.NotFound());
 });
 
+app.MapGet("/api/catalog/summary", (StoreService svc, CancellationToken ct) =>
+    svc.GetCatalogSummaryAsync(ct));
+
 app.MapPost("/api/orders", async (CheckoutRequest req, StoreService svc, CancellationToken ct) =>
 {
     var result = await svc.CheckoutAsync(req, ct);
