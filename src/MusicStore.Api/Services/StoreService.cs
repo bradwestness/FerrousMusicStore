@@ -1,4 +1,5 @@
 using Ferrous.EntityFrameworkCore;
+using Ferrous.Guard;
 using Ferrous.Results;
 using MusicStore.Api.Data;
 using MusicStore.Domain;
@@ -49,12 +50,29 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
             return Result.Err<Order, StoreError>(StoreError.OutOfStock(album.Title.Value, album.Stock, qty.Value));
         }
 
-        decimal discount = request.PromoCode is { Value: "JAZZ10" } ? 0.10m : 0m;
+        decimal discount = request.PromoCode is { Value: "JAZZ10" } ? StoreConfiguration.JazzDiscountRate : 0m;
         if (request.PromoCode is { Value.Length: > 0 } && discount == 0m)
         {
             return Result.Err<Order, StoreError>(
                 StoreError.InvalidPromoCode(request.PromoCode.Value.Value));
         }
+
+        Order order = CommitInventory(album, qty, email, discount);
+        db.Orders.Add(order);
+        await db.SaveChangesAsync(ct);
+        return Result.Ok<Order, StoreError>(order);
+    }
+
+    private Order CommitInventory(Album album, NonZero<int> qty, CustomerEmail email, decimal discount)
+    {
+        int previousStock = album.Stock;
+        using var rollback = ScopeGuard.Defer(
+            (cache, album, previousStock),
+            static s =>
+            {
+                s.album.Stock = s.previousStock;
+                s.cache.SetStock(s.album.Id, s.previousStock);
+            });
 
         album.Stock -= qty.Value;
         cache.SetStock(album.Id, album.Stock);
@@ -70,8 +88,7 @@ public sealed class StoreService(MusicStoreDbContext db, InventoryCache cache)
             Status = OrderStatus.Paid,
         };
 
-        db.Orders.Add(order);
-        await db.SaveChangesAsync(ct);
-        return Result.Ok<Order, StoreError>(order);
+        rollback.Dismiss();
+        return order;
     }
 }
