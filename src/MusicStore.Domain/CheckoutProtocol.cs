@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Ferrous;
 using Ferrous.Results;
 
@@ -48,6 +49,7 @@ public sealed class DraftCart
 
     /// <summary>Abandons the draft cart cleanly without holding inventory.</summary>
     [ConsumesSelf]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Typestate [ConsumesSelf] transition consumes this instance.")]
     public CancelledOrder Abandon(string reason)
     {
         return new CancelledOrder(reason);
@@ -89,6 +91,7 @@ public sealed class ReservedOrder
 
     /// <summary>Releases reserved inventory and transitions to the terminal <see cref="CancelledOrder"/> state.</summary>
     [ConsumesSelf]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Typestate [ConsumesSelf] transition consumes this instance.")]
     public CancelledOrder ReleaseInventory(string reason)
     {
         return new CancelledOrder(reason);

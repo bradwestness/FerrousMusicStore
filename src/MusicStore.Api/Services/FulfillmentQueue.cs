@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Ferrous.Concurrency;
 using MusicStore.Domain;
 
@@ -11,6 +12,7 @@ public sealed record FulfillmentJob(OrderId OrderId, AlbumId AlbumId, CustomerEm
 /// Producers only see <see cref="ChannelSender{T}"/> and consumers only see <see cref="ChannelReceiver{T}"/>;
 /// calling <c>Complete()</c> consumes the sender handle via <c>[ConsumesSelf]</c>.
 /// </summary>
+[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Intentional domain name for the fulfillment queue service.")]
 public sealed class FulfillmentQueue
 {
     private readonly ChannelSender<FulfillmentJob> _sender;
