@@ -41,7 +41,7 @@ public sealed class AsyncSafetyAntipatternTests
     }
 
     [Fact]
-    public void HoldingSemaphoreSlimAcrossAwaitFailsWithFE0502()
+    public void HoldingMonitorLockAcrossAwaitFailsWithFE0502()
     {
         const string badCode = """
             using System.Threading;
@@ -49,18 +49,18 @@ public sealed class AsyncSafetyAntipatternTests
 
             public sealed class BrokenGateway
             {
-                private readonly SemaphoreSlim _sem = new(1, 1);
+                private readonly object _gate = new();
 
                 public async Task RefreshAsync()
                 {
-                    _sem.Wait();
+                    Monitor.Enter(_gate);
                     try
                     {
                         await Task.Delay(10); // Synchronous lock held across await!
                     }
                     finally
                     {
-                        _sem.Release();
+                        Monitor.Exit(_gate);
                     }
                 }
             }
