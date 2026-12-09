@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Ferrous;
 using Ferrous.Testing;
 using Xunit;
@@ -70,6 +71,12 @@ public sealed class PedanticHygieneAntipatternTests
             }
             """;
 
-        CompileAssert.Fails(badCode, FerrousDiagnostics.ReflectionJsonSerialization);
+        var options = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = ImmutableDictionary<string, string>.Empty
+                .Add("build_property.PublishAot", "true"),
+        };
+
+        CompileAssert.Fails(badCode, options, FerrousDiagnostics.ReflectionJsonSerialization);
     }
 }
